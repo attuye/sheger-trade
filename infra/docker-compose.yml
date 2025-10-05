@@ -1,0 +1,89 @@
+services:
+  # =========================
+  # 🗄 PostgreSQL Database
+  # =========================
+  db:
+    image: postgres:15
+    container_name: shegertrade_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: shegertrade_dev
+    volumes:
+      - ../database/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - shegertrade_network
+
+  # =========================
+  # 🧠 pgAdmin (Database UI)
+  # =========================
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: shegertrade_pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@local.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "8080:80"
+    depends_on:
+      - db
+    networks:
+      - shegertrade_network
+
+  # =========================
+  # ⚙️ Backend API (FastAPI)
+  # =========================
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.dev
+    container_name: shegertrade_backend
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/shegertrade_dev
+      SECRET_KEY: 3484a3971475909d8d7b8e1a6fa66886b3bf35de7d6231df117066e9c6767eb4
+      JWT_ALGORITHM: HS256
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+    networks:
+      - shegertrade_network
+    volumes:
+      - ../backend:/app   # live reload on backend code changes
+    restart: unless-stopped
+
+  # =========================
+  # 🖥 Frontend (Next.js)
+  # =========================
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile.dev
+    container_name: shegertrade_frontend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - shegertrade_network
+    volumes:
+      - ../frontend:/app      # watch local changes
+      - /app/node_modules     # avoid overwriting node_modules
+    command: npm run dev
+    restart: unless-stopped
+
+# =========================
+# Shared Network & Volumes
+# =========================
+networks:
+  shegertrade_network:
+    driver: bridge
+
+volumes:
+  postgres_data:

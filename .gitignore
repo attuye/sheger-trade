@@ -1,0 +1,19 @@
+# Python
+.venv_trade/
+__pycache__/
+*.pyc
+.env
+
+# Node
+node_modules/
+.next/
+dist/
+npm-debug.log
+yarn-error.log
+
+# Docker
+docker-compose.override.yml
+
+# IDEs
+.vscode/
+.idea/
