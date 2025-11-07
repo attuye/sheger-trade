@@ -1,17 +1,19 @@
+# infra/docker-compose.yml
+
 services:
   # =========================
   # 🗄 PostgreSQL Database
   # =========================
-  db:
+  shegertrade_postgres:
     image: postgres:15
-    container_name: shegertrade_db
+    container_name: shegertrade_postgres
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: shegertrade_dev
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-shegertrade_dev}
     volumes:
       - ../database/init.sql:/docker-entrypoint-initdb.d/init.sql
-      - postgres_data:/var/lib/postgresql/data
+      - shegertrade_postgres_data_dev:/var/lib/postgresql/data
     ports:
       - "5432:5432"
     networks:
@@ -24,59 +26,67 @@ services:
     image: dpage/pgadmin4
     container_name: shegertrade_pgadmin
     environment:
-      PGADMIN_DEFAULT_EMAIL: admin@local.com
-      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@local.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin}
     ports:
       - "8080:80"
     depends_on:
-      - db
+      - shegertrade_postgres
     networks:
       - shegertrade_network
 
   # =========================
   # ⚙️ Backend API (FastAPI)
   # =========================
-  backend:
+  shegertrade_backend:
     build:
       context: ../backend
       dockerfile: Dockerfile.dev
     container_name: shegertrade_backend
     environment:
-      DATABASE_URL: postgresql://postgres:postgres@db:5432/shegertrade_dev
-      SECRET_KEY: 3484a3971475909d8d7b8e1a6fa66886b3bf35de7d6231df117066e9c6767eb4
-      JWT_ALGORITHM: HS256
-      CORS_ORIGINS: http://localhost:3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@shegertrade_postgres:5432/${POSTGRES_DB:-shegertrade_dev}
+      JWT_SECRET: ${JWT_SECRET:-3484a3971475909d8d7b8e1a6fa66886b3bf35de7d6231df117066e9c6767eb4}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://127.0.0.1:5173,http://localhost:5173}
+    env_file:
+      - ../.env
     ports:
       - "8000:8000"
     depends_on:
-      - db
+      - shegertrade_postgres
     networks:
       - shegertrade_network
     volumes:
-      - ../backend:/app   # live reload on backend code changes
+      - ../backend:/app
+      - shegertrade_backend_data_dev:/app/data
     restart: unless-stopped
 
   # =========================
-  # 🖥 Frontend (Next.js)
+  # 🖥 Frontend (Vite + React)
   # =========================
-  frontend:
+  shegertrade_frontend:
     build:
       context: ../frontend
       dockerfile: Dockerfile.dev
     container_name: shegertrade_frontend
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
+      VITE_PUBLIC_API_URL: ${VITE_PUBLIC_API_URL:-http://127.0.0.1:8000}
     ports:
-      - "3000:3000"
+      - "5173:5173"
     depends_on:
-      - backend
+      - shegertrade_backend
     networks:
       - shegertrade_network
     volumes:
-      - ../frontend:/app      # watch local changes
-      - /app/node_modules     # avoid overwriting node_modules
-    command: npm run dev
+      - ../frontend:/app
+      - shegertrade_node_modules_dev:/app/node_modules
+    command: npm run dev -- --host
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5173"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 # =========================
 # Shared Network & Volumes
@@ -86,4 +96,15 @@ networks:
     driver: bridge
 
 volumes:
-  postgres_data:
+  shegertrade_postgres_data_dev:
+    labels:
+      project: shegertrade
+      env: dev
+  shegertrade_node_modules_dev:
+    labels:
+      project: shegertrade
+      env: dev
+  shegertrade_backend_data_dev:
+    labels:
+      project: shegertrade
+      env: dev
